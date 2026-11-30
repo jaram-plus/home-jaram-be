@@ -32,14 +32,14 @@ class PolicyMatrixTest {
             STUDY_LIST, STUDY_READ, STUDY_APPROVE, STUDY_APPLICANT_MANAGE, STUDY_EDIT,
             SCHEDULE_MANAGE,
             SETTINGS_READ, SETTINGS_EDIT, SITE_LINKS_EDIT,
-            DASHBOARD_READ);
+            DASHBOARD_READ, PROJECT_POST_DELETE);
 
     /** 부회장이 받지 못하는 권한. 되돌리기 어려운 기수 전환과 개인정보 반출이다. */
     private static final Set<Permission> VP_EXCLUDED = EnumSet.of(SETTINGS_ROLLOVER, EXPORT_RUN);
 
     /** 일반 회원을 뺀 모든 임기 직책의 공통 권한. Policy 의 상수가 아니라 spec 에서 적은 값이다. */
     private static final Set<Permission> OFFICER_BASE = EnumSet.of(
-            MEMBER_LIST, SEMINAR_LIST, STUDY_LIST, DASHBOARD_READ);
+            MEMBER_LIST, SEMINAR_LIST, STUDY_LIST, DASHBOARD_READ, PROJECT_POST_DELETE);
 
     private static Set<Permission> withBase(Permission... extra) {
         EnumSet<Permission> set = EnumSet.copyOf(OFFICER_BASE);

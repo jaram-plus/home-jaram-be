@@ -44,7 +44,9 @@ class AuthorizationCoverageTest extends PostgresTest {
             "SeminarController#list",
             "StudyController#list",
             "ScheduleController#list",
-            "SiteLinksController#get");
+            "SiteLinksController#get",
+            "ProjectController#list",
+            "ProjectController#detail");
 
     /** 로그인만으로 통과하는 것이 의도인 핸들러. 권한이 아니라 1층 자격이 가른다. */
     private static final Set<String> AUTHENTICATED_ONLY = Set.of(
@@ -61,7 +63,10 @@ class AuthorizationCoverageTest extends PostgresTest {
             "StudyController#detail",
             "StudyController#create",
             "StudyController#apply",
-            "StudyController#my");
+            "StudyController#my",
+            "ProjectController#create",
+            "ProjectController#apply",
+            "ProjectController#cancel");
 
     @Autowired RequestMappingHandlerMapping mapping;
 

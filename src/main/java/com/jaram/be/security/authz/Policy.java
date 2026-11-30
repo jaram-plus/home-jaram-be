@@ -24,9 +24,12 @@ public final class Policy {
 
     private static final Map<Role, Set<Permission>> MATRIX = new EnumMap<>(Role.class);
 
-    /** 일반 회원을 뺀 모든 임기 직책이 공통으로 갖는 권한. 직책별 집합은 여기에 더한다. */
+    /**
+     * 일반 회원을 뺀 모든 임기 직책이 공통으로 갖는 권한. 직책별 집합은 여기에 더한다.
+     * 프로젝트 게시판 운영(남의 글 삭제)은 부서를 가리지 않는 일이라 여기에 둔다.
+     */
     private static final Set<Permission> OFFICER_BASE =
-            EnumSet.of(MEMBER_LIST, SEMINAR_LIST, STUDY_LIST, DASHBOARD_READ);
+            EnumSet.of(MEMBER_LIST, SEMINAR_LIST, STUDY_LIST, DASHBOARD_READ, PROJECT_POST_DELETE);
 
     private static Set<Permission> officer(Permission... extra) {
         EnumSet<Permission> set = EnumSet.copyOf(OFFICER_BASE);
