@@ -6,6 +6,10 @@ import com.jaram.be.member.MemberDepartment;
 import com.jaram.be.member.MemberGrade;
 import com.jaram.be.member.MemberRepository;
 import com.jaram.be.member.MemberTitle;
+import com.jaram.be.project.ProjectApplication;
+import com.jaram.be.project.ProjectApplicationRepository;
+import com.jaram.be.project.ProjectPost;
+import com.jaram.be.project.ProjectPostRepository;
 import com.jaram.be.study.Study;
 import com.jaram.be.study.StudyRepository;
 import com.jaram.be.support.PostgresTest;
@@ -15,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,8 +32,12 @@ class MemberPurgerTest extends PostgresTest {
     @Autowired MemberPurger purger;
     @Autowired MemberRepository members;
     @Autowired StudyRepository studies;
+    @Autowired ProjectPostRepository projectPosts;
+    @Autowired ProjectApplicationRepository projectApplications;
 
     @BeforeEach void setup() {
+        projectApplications.deleteAll();
+        projectPosts.deleteAll();
         studies.deleteAll();
         members.deleteAll();
     }
@@ -47,6 +56,25 @@ class MemberPurgerTest extends PostgresTest {
         Member m = saved("김없음", "2024011111", "none@hanyang.ac.kr");
         assertThat(purger.purge(m, AT)).isEqualTo(MemberPurger.Outcome.DELETED);
         assertThat(members.findById(m.getId())).isEmpty();
+    }
+
+    /** 행째 지울 때 프로젝트 게시판의 신청·게시물(과 그 게시물의 남의 신청)이 함께 사라진다. */
+    @Test
+    void deletedMemberTakesProjectPostsAndApplicationsAlong() {
+        Member m = saved("김없음", "2024011111", "none@hanyang.ac.kr");
+        Member stays = saved("남는이", "2024022222", "stays@hanyang.ac.kr");
+        ProjectPost own = projectPosts.save(ProjectPost.create(
+                "내 글", "본문", null, 3, LocalDate.of(2099, 1, 1), m.getId()));
+        ProjectPost others = projectPosts.save(ProjectPost.create(
+                "남의 글", "본문", null, 3, LocalDate.of(2099, 1, 1), stays.getId()));
+        projectApplications.save(ProjectApplication.create(own.getId(), stays.getId()));
+        projectApplications.save(ProjectApplication.create(others.getId(), m.getId()));
+
+        assertThat(purger.purge(m, AT)).isEqualTo(MemberPurger.Outcome.DELETED);
+
+        assertThat(projectPosts.findById(own.getId())).isEmpty();
+        assertThat(projectPosts.findById(others.getId())).isPresent();
+        assertThat(projectApplications.findAll()).isEmpty();
     }
 
     /** 임기 이력이 있으면 행이 남고 개인정보만 지워진다. */

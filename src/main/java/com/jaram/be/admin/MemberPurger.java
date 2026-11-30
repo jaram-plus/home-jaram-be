@@ -2,6 +2,9 @@ package com.jaram.be.admin;
 
 import com.jaram.be.member.Member;
 import com.jaram.be.member.MemberRepository;
+import com.jaram.be.project.ProjectApplicationRepository;
+import com.jaram.be.project.ProjectPost;
+import com.jaram.be.project.ProjectPostRepository;
 import com.jaram.be.schedule.Schedule;
 import com.jaram.be.schedule.ScheduleRepository;
 import com.jaram.be.schedule.ScheduleSlot;
@@ -14,6 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 
 /**
  * 회원 정리의 단일 규칙. 스윕(자동)과 임원의 삭제 버튼(수동)이 같은 것을 쓴다 —
@@ -33,16 +37,22 @@ public class MemberPurger {
     private final AttendanceRepository attendances;
     private final ScheduleRepository schedules;
     private final SeminarRepository seminars;
+    private final ProjectPostRepository projectPosts;
+    private final ProjectApplicationRepository projectApplications;
 
     public MemberPurger(MemberRepository members, StudyRepository studies,
                         StudyApplicationRepository applications, AttendanceRepository attendances,
-                        ScheduleRepository schedules, SeminarRepository seminars) {
+                        ScheduleRepository schedules, SeminarRepository seminars,
+                        ProjectPostRepository projectPosts,
+                        ProjectApplicationRepository projectApplications) {
         this.members = members;
         this.studies = studies;
         this.applications = applications;
         this.attendances = attendances;
         this.schedules = schedules;
         this.seminars = seminars;
+        this.projectPosts = projectPosts;
+        this.projectApplications = projectApplications;
     }
 
     @Transactional
@@ -58,8 +68,22 @@ public class MemberPurger {
         detachReferences(m.getId());
         applications.deleteAll(applications.findByApplicantIdOrderByCreatedAtDesc(m.getId()));
         attendances.deleteAll(attendances.findByMemberId(m.getId()));
+        deleteProjectActivity(m.getId());
         members.deleteById(m.getId());
         return Outcome.DELETED;
+    }
+
+    /**
+     * 프로젝트 게시판의 신청과 게시물. 게시물은 작성자 없이 남겨 두지 않는다 — 수정·삭제할
+     * 주인이 사라진 모집 글이 계속 신청을 받게 된다. 그 게시물에 달린 남의 신청도 함께 지운다.
+     */
+    private void deleteProjectActivity(String memberId) {
+        projectApplications.deleteAll(projectApplications.findByApplicantId(memberId));
+        List<ProjectPost> own = projectPosts.findByAuthorId(memberId);
+        if (own.isEmpty()) return;
+        projectApplications.deleteAll(projectApplications.findByPostIdIn(
+                own.stream().map(ProjectPost::getId).toList()));
+        projectPosts.deleteAll(own);
     }
 
     /** 행을 지울 때만 필요하다. 파기(행 보존)는 참조가 끊기지 않는다. */
