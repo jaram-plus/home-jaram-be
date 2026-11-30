@@ -403,7 +403,7 @@ class NotificationPipelineTest {
         await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
             assertThat(recipients(studyId, "study.opened", "/study"))
                     .containsExactlyInAnyOrderElementsOf(activeIds);
-            assertThat(recipients(studyId, "study.application.requested", "/study"))
+            assertThat(recipients(studyId, "study.application.requested", "/study?manage=" + studyId))
                     .containsExactly(leader.getId());
             assertThat(entityManager.createQuery("""
                     select distinct n.message from Notification n where n.resourceId = :studyId and n.type = 'study.opened'

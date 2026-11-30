@@ -9,7 +9,9 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.springframework.web.util.UriUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -58,7 +60,9 @@ class Notification {
         this.message = event.studyTitle() == null
                 ? notificationType.getMessage()
                 : notificationType.getMessage() + " " + event.studyTitle();
-        this.targetPath = notificationType.getTargetPath();
+        this.targetPath = notificationType == NotificationType.STUDY_APPLICATION_REQUESTED
+                ? "/study?manage=" + UriUtils.encode(event.resourceId(), StandardCharsets.UTF_8)
+                : notificationType.getTargetPath();
         this.resourceId = event.resourceId();
         this.createdAt = Instant.now();
     }
