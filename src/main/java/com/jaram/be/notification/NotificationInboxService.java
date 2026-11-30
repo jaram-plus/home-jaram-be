@@ -4,6 +4,7 @@ import com.jaram.be.common.ApiException;
 import com.jaram.be.notification.dto.NotificationPage;
 import com.jaram.be.notification.dto.NotificationUnreadCount;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -14,9 +15,10 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
-class NotificationInboxService {
+public class NotificationInboxService {
 
     private final NotificationRepository repository;
+    private final ApplicationEventPublisher events;
 
     @Transactional(readOnly = true)
     public NotificationPage list(String recipientId, int page, int size) {
@@ -29,8 +31,17 @@ class NotificationInboxService {
                 .map(notification -> new NotificationPage.Item(
                         notification.getId(), notification.getType(), notification.getTitle(),
                         notification.getMessage(), notification.getTargetPath(), notification.getResourceId(),
-                        notification.getCreatedAt(), notification.getReadAt()));
+                        notification.getCreatedAt(), notification.getReadAt(), notification.isSignupApproved()));
         return new NotificationPage(result.getContent(), page, size, result.getTotalElements());
+    }
+
+    @Transactional
+    public void signupApproved(String applicantId, String approverId) {
+        for (Notification notification : repository.findByTypeAndResourceIdOrderById(
+                NotificationType.SIGNUP_REQUESTED.routingKey(), applicantId)) {
+            notification.completeSignup(approverId);
+            events.publishEvent(new NotificationStreams.Changed(notification.getRecipientId(), notification.getId()));
+        }
     }
 
     @Transactional(readOnly = true)

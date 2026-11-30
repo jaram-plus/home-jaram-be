@@ -50,6 +50,9 @@ class Notification {
 
     private Instant readAt;
 
+    @Column(nullable = false)
+    private boolean signupApproved;
+
     private Notification(NotificationEvent event, String recipientId) {
         NotificationType notificationType = event.type();
 
@@ -71,6 +74,11 @@ class Notification {
         if (readAt == null) {
             readAt = Instant.now();
         }
+    }
+
+    void completeSignup(String approverId) {
+        signupApproved = true;
+        if (recipientId.equals(approverId)) markRead();
     }
 
     static Notification create(NotificationEvent event, String recipientId) {

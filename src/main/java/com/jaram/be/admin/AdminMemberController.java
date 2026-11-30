@@ -4,9 +4,11 @@ import com.jaram.be.admin.dto.GraduationUpdate;
 import com.jaram.be.admin.dto.MemberDetail;
 import com.jaram.be.admin.dto.PendingMember;
 import com.jaram.be.admin.dto.RejectRequest;
+import com.jaram.be.security.CurrentMember;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -30,7 +32,9 @@ public class AdminMemberController {
 
     @PostMapping("/{id}/approve")
     @PreAuthorize("hasAuthority('MEMBER_APPROVE')")
-    public void approve(@PathVariable String id) { service.approve(id); }
+    public void approve(@PathVariable String id, @AuthenticationPrincipal CurrentMember member) {
+        service.approve(id, member.id());
+    }
 
     @PostMapping("/{id}/reregister")
     @PreAuthorize("hasAuthority('MEMBER_APPROVE')")

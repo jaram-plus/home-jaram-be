@@ -1,9 +1,5 @@
 package com.jaram.be.migration;
 
-import com.jaram.be.member.Member;
-import com.jaram.be.member.MemberApproval;
-import com.jaram.be.member.MemberGrade;
-import com.jaram.be.member.MemberStatus;
 import com.jaram.be.support.PostgresTest;
 import jakarta.persistence.EntityManager;
 import org.flywaydb.core.Flyway;
@@ -52,7 +48,7 @@ class FlywayMigrationTest extends PostgresTest {
 
     @Test
     void emptyDatabaseMigratesOnceAndPreservesDataOnRestart() {
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(4);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(6);
         insertMember();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertMemberPreserved();
@@ -71,7 +67,7 @@ class FlywayMigrationTest extends PostgresTest {
         createExistingDatabase();
         executeDdl("create table legacy_marker (id integer)");
         flyway.baseline();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(3);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(5);
         assertMemberPreserved();
         transaction.executeWithoutResult(status -> {
             selectSchema();
@@ -80,9 +76,37 @@ class FlywayMigrationTest extends PostgresTest {
                     select type, version from flyway_schema_history where success order by installed_rank
                     """, Object[].class).getResultList();
             assertThat(history).extracting(row -> tuple(row[0], row[1]))
-                    .containsExactly(tuple("BASELINE", "1"), tuple("SQL", "2"), tuple("SQL", "3"), tuple("SQL", "4"));
+                    .containsExactly(tuple("BASELINE", "1"), tuple("SQL", "2"), tuple("SQL", "3"),
+                            tuple("SQL", "4"), tuple("SQL", "5"), tuple("SQL", "6"));
             assertThat(session.createNativeQuery("select id from legacy_marker", Integer.class).getResultList())
                     .isEmpty();
+        });
+    }
+
+    @Test
+    void signupApprovalMigrationBackfillsExistingAlertsWithoutReadingThem() {
+        configuration().target("5").load().migrate();
+        insertMember();
+        transaction.executeWithoutResult(status -> {
+            selectSchema();
+            entityManager.createNativeQuery("""
+                    insert into notification (id, event_id, recipient_id, type, title, message, target_path, resource_id)
+                    values (:approvedId, :approvedEvent, :memberId, 'member.signup.requested', 'approved', '', '/admin/applications', :memberId),
+                           (:otherId, :otherEvent, :memberId, 'study.application.approved', 'other', '', '/study', :memberId)
+                    """).setParameter("approvedId", UUID.randomUUID()).setParameter("approvedEvent", UUID.randomUUID())
+                    .setParameter("otherId", UUID.randomUUID()).setParameter("otherEvent", UUID.randomUUID())
+                    .setParameter("memberId", memberId).executeUpdate();
+        });
+
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
+        transaction.executeWithoutResult(status -> {
+            selectSchema();
+            List<Object[]> alerts = entityManager.unwrap(Session.class).createNativeQuery("""
+                    select title, signup_approved, read_at is null
+                    from notification order by title
+                    """, Object[].class).getResultList();
+            assertThat(alerts).extracting(row -> tuple(row[0], row[1], row[2]))
+                    .containsExactly(tuple("approved", true, true), tuple("other", false, true));
         });
     }
 
@@ -103,26 +127,24 @@ class FlywayMigrationTest extends PostgresTest {
     }
 
     private void insertMember() {
-        Member member = Member.newPending("Migration fixture", "test-student", "fixture@example.invalid", "fixture-hash");
-        member.setApproval(MemberApproval.APPROVED);
-        member.setGrade(MemberGrade.REGULAR);
-        member.setStatus(MemberStatus.ACTIVE);
-        memberId = member.getId();
+        memberId = UUID.randomUUID().toString();
         transaction.executeWithoutResult(status -> {
             selectSchema();
-            entityManager.persist(member);
+            entityManager.createNativeQuery("""
+                    insert into member (id, name, student_id, email, password_hash, approval, grade, status)
+                    values (:id, 'Migration fixture', 'test-student', 'fixture@example.invalid', 'fixture-hash',
+                            'APPROVED', 'REGULAR', 'ACTIVE')
+                    """).setParameter("id", memberId).executeUpdate();
         });
     }
 
     private void assertMemberPreserved() {
         transaction.executeWithoutResult(status -> {
             selectSchema();
-            Member member = entityManager.find(Member.class, memberId);
-            assertThat(member).isNotNull();
-            assertThat(member.getName()).isEqualTo("Migration fixture");
-            assertThat(member.getEmail()).isEqualTo("fixture@example.invalid");
-            assertThat(member.getPasswordHash()).isEqualTo("fixture-hash");
-            assertThat(member.getStatus()).isEqualTo(MemberStatus.ACTIVE);
+            Object[] member = entityManager.unwrap(Session.class).createNativeQuery("""
+                    select name, email, password_hash, status from member where id = :id
+                    """, Object[].class).setParameter("id", memberId).getSingleResult();
+            assertThat(member).containsExactly("Migration fixture", "fixture@example.invalid", "fixture-hash", "ACTIVE");
         });
     }
 

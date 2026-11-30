@@ -53,6 +53,8 @@ HTTP 요청·응답의 기계 판독용 명세는 [OpenAPI](openapi.yaml)의 `no
 
 목록 응답 예시다. `id`는 읽음 처리에 사용하는 알림 UUID, `resourceId`는 업무 대상의 ID다. `targetPath`는 서버가 정한 사이트 내부 경로이고, `readAt`이 `null`이면 미읽음이다. 알림이 없는 페이지의 `items`는 빈 배열이다. 알림 본문과 웹 푸시에는 반려 사유 같은 민감한 세부 정보를 담지 않는다.
 
+가입 승인 시 해당 신청을 가리키는 기존 알림의 `signupApproved`가 `true`로 표시된다. 승인한 관리자의 해당 알림은 읽음으로 바뀌며, 다른 수신자의 알림은 각자의 읽음 상태를 유지한다. 승인 완료 알림은 알림함에서 읽을 수 있다. 각 수신자에게 알림 갱신 SSE를 보낸다.
+
 ```json
 {
   "items": [{
@@ -63,7 +65,8 @@ HTTP 요청·응답의 기계 판독용 명세는 [OpenAPI](openapi.yaml)의 `no
     "targetPath": "/study",
     "resourceId": "study-id",
     "createdAt": "2026-11-26T06:00:00Z",
-    "readAt": null
+    "readAt": null,
+    "signupApproved": false
   }],
   "page": 0,
   "size": 20,

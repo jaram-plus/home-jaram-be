@@ -30,5 +30,5 @@ public interface MemberRepository extends JpaRepository<Member, String> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from Member m where m.id in :ids order by m.id")
-    List<Member> findNotificationRecipientsForUpdate(@Param("ids") Collection<String> ids);
+    List<Member> findAllByIdForUpdate(@Param("ids") Collection<String> ids);
 }

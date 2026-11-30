@@ -6,9 +6,12 @@ import com.atlassian.oai.validator.report.ValidationReport;
 import com.atlassian.oai.validator.restassured.OpenApiValidationFilter;
 import com.jaram.be.member.Member;
 import com.jaram.be.member.MemberApproval;
+import com.jaram.be.member.MemberDepartment;
 import com.jaram.be.member.MemberGrade;
 import com.jaram.be.member.MemberRepository;
 import com.jaram.be.member.MemberStatus;
+import com.jaram.be.member.MemberTitle;
+import com.jaram.be.notification.dto.NotificationPage;
 import com.jaram.be.security.JwtProvider;
 import com.jaram.be.support.PostgresTest;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +36,7 @@ class NotificationContractTest extends PostgresTest {
     @LocalServerPort int port;
     @Autowired MemberRepository members;
     @Autowired NotificationRepository notifications;
+    @Autowired NotificationStore store;
     @Autowired JwtProvider jwt;
 
     // swagger-request-validator 2.43.0 misparses OAS 3.1 string path parameters as JSON.
@@ -98,6 +102,55 @@ class NotificationContractTest extends PostgresTest {
     }
 
     @Test
+    void signupApprovalCompletesOnlyTheMatchingAlertAndReadsItForTheApprover() {
+        Member president = officer("2023012347", MemberTitle.PRESIDENT);
+        Member vicePresident = officer("2023012348", MemberTitle.VICE_PRESIDENT);
+        String presidentToken = tokenFor(president);
+        String viceToken = tokenFor(vicePresident);
+        Member first = pendingMember("2026012341");
+        Member second = pendingMember("2026012342");
+        Member third = pendingMember("2026012343");
+        for (Member applicant : List.of(first, second, third)) {
+            store.save(signupEvent(applicant, president, vicePresident));
+        }
+
+        approve(presidentToken, second);
+        NotificationPage.Item presidentAlert = signupAlert(presidentToken, second);
+        NotificationPage.Item viceAlert = signupAlert(viceToken, second);
+        assertThat(presidentAlert.signupApproved()).isTrue();
+        assertThat(presidentAlert.readAt()).isNotNull();
+        assertThat(viceAlert.signupApproved()).isTrue();
+        assertThat(viceAlert.readAt()).isNull();
+        assertThat(signupAlert(presidentToken, first).signupApproved()).isFalse();
+        assertThat(signupAlert(presidentToken, third).signupApproved()).isFalse();
+        assertUnreadCount(presidentToken, 2);
+        assertUnreadCount(viceToken, 3);
+
+        approve(viceToken, second);
+        assertThat(signupAlert(presidentToken, second).readAt()).isEqualTo(presidentAlert.readAt());
+        assertUnreadCount(viceToken, 3);
+        given().port(port).filter(validation).header("Authorization", "Bearer " + viceToken)
+                .when().patch(INBOX + "/{id}/read", viceAlert.id()).then().statusCode(204);
+        assertUnreadCount(viceToken, 2);
+    }
+
+    @Test
+    void lateSignupNotificationUsesTheCommittedApproval() {
+        Member president = officer("2023012347", MemberTitle.PRESIDENT);
+        Member vicePresident = officer("2023012348", MemberTitle.VICE_PRESIDENT);
+        Member applicant = pendingMember("2026012341");
+        approve(tokenFor(president), applicant);
+        store.save(signupEvent(applicant, president, vicePresident));
+
+        NotificationPage.Item presidentAlert = signupAlert(tokenFor(president), applicant);
+        NotificationPage.Item viceAlert = signupAlert(tokenFor(vicePresident), applicant);
+        assertThat(presidentAlert.signupApproved()).isTrue();
+        assertThat(presidentAlert.readAt()).isNotNull();
+        assertThat(viceAlert.signupApproved()).isTrue();
+        assertThat(viceAlert.readAt()).isNull();
+    }
+
+    @Test
     void paginationAndInvalidParametersFollowTheContract() {
         given().port(port).filter(validation).header("Authorization", "Bearer " + token).queryParam("page", 1).queryParam("size", 1)
                 .when().get(INBOX)
@@ -115,9 +168,44 @@ class NotificationContractTest extends PostgresTest {
     }
 
     private void assertUnreadCount(int count) {
-        given().port(port).filter(validation).header("Authorization", "Bearer " + token)
+        assertUnreadCount(token, count);
+    }
+
+    private void assertUnreadCount(String accessToken, int count) {
+        given().port(port).filter(validation).header("Authorization", "Bearer " + accessToken)
                 .when().get(INBOX + "/unread-count")
                 .then().statusCode(200).body("count", equalTo(count));
+    }
+
+    private void approve(String accessToken, Member applicant) {
+        given().port(port).filter(validation).header("Authorization", "Bearer " + accessToken)
+                .when().post("/api/admin/members/{id}/approve", applicant.getId()).then().statusCode(200);
+    }
+
+    private NotificationPage.Item signupAlert(String accessToken, Member applicant) {
+        NotificationPage inbox = given().port(port).filter(validation).header("Authorization", "Bearer " + accessToken)
+                .when().get(INBOX).then().statusCode(200).extract().as(NotificationPage.class);
+        return inbox.items().stream().filter(item -> item.resourceId().equals(applicant.getId()))
+                .findFirst().orElseThrow();
+    }
+
+    private String tokenFor(Member member) {
+        return jwt.generate(member.getId(), member.getName(), member.getEmail());
+    }
+
+    private Member officer(String studentId, MemberTitle title) {
+        Member member = activeMember(studentId);
+        member.assignTerm(MemberDepartment.LEADERSHIP, title, 41);
+        return members.save(member);
+    }
+
+    private Member pendingMember(String studentId) {
+        return members.save(Member.newPending("신청자", studentId, studentId + "@hanyang.ac.kr", "hash"));
+    }
+
+    private NotificationEvent signupEvent(Member applicant, Member president, Member vicePresident) {
+        return NotificationEvent.create(NotificationType.SIGNUP_REQUESTED, applicant.getId(), applicant.getId(),
+                List.of(president.getId(), vicePresident.getId()));
     }
 
     private void readOwnedNotification() {

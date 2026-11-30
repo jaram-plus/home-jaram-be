@@ -62,6 +62,8 @@ public class Member {
     @Enumerated(EnumType.STRING)
     private MemberApproval approval = MemberApproval.PENDING;
 
+    private String signupApprovedBy;
+
     // 활동축의 단일 진실원. 가입 시 SignupRequest.enrolled로 파생, 이후 admin이 변경.
     @Enumerated(EnumType.STRING)
     private MemberStatus status = MemberStatus.ACTIVE;
@@ -170,6 +172,19 @@ public class Member {
     public void setStatus(MemberStatus s) { this.status = s; }
     public MemberApproval getApproval() { return approval; }
     public void setApproval(MemberApproval a) { this.approval = a; }
+    public String getSignupApprovedBy() { return signupApprovedBy; }
+
+    public boolean approveSignup(String approverId) {
+        if (approval == MemberApproval.APPROVED) return false;
+        approval = MemberApproval.APPROVED;
+        signupApprovedBy = approverId;
+        return true;
+    }
+
+    public boolean isSignupApproved() {
+        return signupApprovedBy != null || approval == MemberApproval.APPROVED;
+    }
+
     public MemberGrade getGrade() { return grade; }
     public void setGrade(MemberGrade g) { this.grade = g; }
     public Instant getCreatedAt() { return createdAt; }
