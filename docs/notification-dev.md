@@ -1,31 +1,22 @@
 # 알림 개발 환경
 
-백엔드 레포 루트에서 Docker Compose로 PostgreSQL과 RabbitMQ를 실행한다. 이 스택은 로컬 개발용 계정과 로컬호스트 포트를 사용한다. RabbitMQ는 [공식 관리 UI 포함 이미지](https://www.rabbitmq.com/docs/download)를 사용한다.
+`home-jaram-be`, `home-jaram-fe`, `docker-compose.yml`이 있는 상위 디렉터리에서 PostgreSQL, RabbitMQ, 백엔드, 프론트엔드를 함께 실행한다.
 
 ```sh
-docker compose -f docker-compose.dev.yml up -d --wait
+docker compose up -d --build jaram-dev-be jaram-dev-fe
+docker compose ps
 ```
 
-별도 터미널에서 기존 로컬 JWT 설정을 환경변수로 준비한 뒤 백엔드를 실행한다.
+브라우저에서 [로컬 사이트](http://localhost:18085)를 연다. 백엔드 API는 `localhost:18086`에서 접근할 수 있다. 백엔드는 Compose 네트워크에서 `jaram-dev-rabbitmq:5672`로 연결한다. Compose가 `JARAM_NOTIFICATIONS_ENABLED=true`를 설정해 Outbox 발행 작업과 알림 소비자를 활성화한다.
 
 ```sh
-DB_URL="jdbc:postgresql://127.0.0.1:${JARAM_DEV_POSTGRES_PORT:-5434}/jaram" \
-DB_USER=jaram DB_PASSWORD=jaram \
-JARAM_NOTIFICATIONS_ENABLED=true \
-SPRING_RABBITMQ_HOST=127.0.0.1 SPRING_RABBITMQ_PORT="${JARAM_DEV_AMQP_PORT:-5672}" \
-SPRING_RABBITMQ_USERNAME=jaram SPRING_RABBITMQ_PASSWORD=jaram-dev \
-./gradlew bootRun
+docker compose exec -u rabbitmq jaram-dev-rabbitmq rabbitmq-diagnostics -q check_port_connectivity
+docker compose logs --tail=100 jaram-dev-be jaram-dev-rabbitmq
 ```
 
-RabbitMQ 관리 UI는 기본 포트 15672에서 계정 `jaram`, 비밀번호 `jaram-dev`로 접속한다. `JARAM_NOTIFICATIONS_ENABLED=true`로 Outbox 발행 작업과 알림 소비자를 활성화한다.
+RabbitMQ의 AMQP와 관리 UI 포트는 호스트에 공개되지 않는다. 테스트 절차는 [로컬 알림 수동 테스트](notification-test-guide.md)를 참고한다.
 
-```sh
-docker compose -f docker-compose.dev.yml ps
-docker compose -f docker-compose.dev.yml exec -u rabbitmq rabbitmq rabbitmq-diagnostics -q check_port_connectivity
-docker compose -f docker-compose.dev.yml down
-```
-
-PostgreSQL과 RabbitMQ 데이터는 Compose 프로젝트의 볼륨에 유지된다.
+상위 디렉터리에서 `docker compose down`으로 종료한다. PostgreSQL과 RabbitMQ 데이터는 Compose 볼륨에 유지된다.
 
 업무 서비스는 자신의 트랜잭션 안에서 `NotificationOutbox.enqueue`를 호출한다. 브로커 수락과 라우팅 성공이 확인되면 발행 완료로 표시하며, 확인에 실패하면 Outbox에서 최대 60초 간격으로 재시도한다. 소비자는 DB 커밋 뒤 메시지를 확인 처리한다. 일시적인 DB 오류는 총 3번까지 시도하며, 최종 실패나 유효하지 않은 메시지는 `jaram.notifications.dlq`로 이동한다.
 

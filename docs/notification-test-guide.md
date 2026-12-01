@@ -4,14 +4,14 @@
 
 ## 실행 환경과 계정
 
-`home-jaram-be`와 `home-jaram-fe`가 들어 있는 상위 디렉터리에서 두 서비스를 다시 빌드한다.
+`home-jaram-be`와 `home-jaram-fe`가 들어 있는 상위 디렉터리에서 [공용 Compose 개발 환경](notification-dev.md)을 실행하거나 두 서비스를 다시 빌드한다.
 
 ```sh
 docker compose up -d --build jaram-dev-be jaram-dev-fe
 docker compose ps
 ```
 
-브라우저에서 [로컬 사이트](http://localhost:18085)를 연다. 백엔드 포트는 `18086`이다. 백엔드와 프론트엔드가 실행 중이고 RabbitMQ가 `healthy`인지 확인한다. 이번 작업에서 사용한 로컬 DB에는 Flyway V1 baseline과 V2가 이미 등록돼 있다.
+브라우저에서 [로컬 사이트](http://localhost:18085)를 연다. 백엔드 포트는 `18086`이다. 백엔드와 프론트엔드가 실행 중이고 RabbitMQ가 `healthy`인지 확인한다. 빈 DB에는 앱 기동 시 Flyway 마이그레이션이 적용된다. Flyway 도입 전부터 사용한 로컬 DB에 이력 테이블이 없다면 [기존 DB 편입 절차](migrations/README.md#기존-db-편입)를 따른다.
 
 서로 다른 Chrome 프로필이나 일반 창과 시크릿 창으로 로그인 세션을 나눈다. 같은 프로필의 탭끼리는 로그인 정보를 공유한다.
 
