@@ -3,6 +3,14 @@ package com.jaram.be.study;
 import com.jaram.be.common.ApiException;
 import com.jaram.be.member.Member;
 import com.jaram.be.member.MemberRepository;
+import com.jaram.be.member.MemberApproval;
+import com.jaram.be.member.MemberStatus;
+import com.jaram.be.security.authz.Permission;
+import com.jaram.be.security.authz.Policy;
+import com.jaram.be.security.authz.RoleResolver;
+import com.jaram.be.notification.NotificationEvent;
+import com.jaram.be.notification.NotificationOutbox;
+import com.jaram.be.notification.NotificationType;
 import com.jaram.be.security.authz.Eligibility;
 import com.jaram.be.study.dto.*;
 import org.springframework.http.HttpStatus;
@@ -38,19 +46,23 @@ public class StudyService {
     private final StudyAttendanceRepository attendance;
     private final StudyRecruitmentRepository recruitment;
     private final MemberRepository members;
+    private final NotificationOutbox outbox;
     private final Eligibility eligibility;
+    private final RoleResolver roles;
 
     public StudyService(StudyRepository studies, StudyApplicationRepository applications,
                         StudyWeekRepository weeks, StudyAttendanceRepository attendance,
                         StudyRecruitmentRepository recruitment,
-                        MemberRepository members, Eligibility eligibility) {
+                        MemberRepository members, Eligibility eligibility, NotificationOutbox outbox, RoleResolver roles) {
         this.studies = studies;
         this.applications = applications;
         this.weeks = weeks;
         this.attendance = attendance;
         this.recruitment = recruitment;
+        this.outbox = outbox;
         this.members = members;
         this.eligibility = eligibility;
+        this.roles = roles;
     }
 
     // ── UC-T3: 개설 신청 ──
@@ -68,6 +80,13 @@ public class StudyService {
                 req.schedule(), req.place(), req.mode(), req.intro(), req.contact(), leaderId));
         req.weeks().forEach(w -> weeks.save(
                 StudyWeek.create(saved.getId(), w.weekNo(), w.title(), w.content())));
+        List<String> reviewers = members.findByApproval(MemberApproval.APPROVED).stream()
+                .filter(member -> member.getStatus() != MemberStatus.WITHDRAWN)
+                .filter(member -> Policy.permissionsOf(roles.rolesOf(member)).contains(Permission.STUDY_APPROVE))
+                .map(Member::getId)
+                .toList();
+        outbox.enqueue(NotificationEvent.create(NotificationType.STUDY_CREATION_REQUESTED,
+                saved.getId(), saved.getId(), reviewers, saved.getTitle()));
         return toResponse(saved, members.findById(leaderId).orElse(null), leaderId);
     }
 
@@ -206,7 +225,9 @@ public class StudyService {
         applications.findByStudyIdAndApplicantId(studyId, applicantId).ifPresent(a -> {
             throw new ApiException(HttpStatus.CONFLICT, "ALREADY_APPLIED", "이미 지원한 스터디입니다.");
         });
-        applications.save(StudyApplication.create(studyId, applicantId, motive));
+        StudyApplication application = applications.save(StudyApplication.create(studyId, applicantId, motive));
+        outbox.enqueue(NotificationEvent.create(NotificationType.STUDY_APPLICATION_REQUESTED,
+                application.getId(), studyId, List.of(study.getLeaderId()), study.getTitle()));
     }
 
     // ── UC-T4: 내 활동 ──
@@ -257,7 +278,19 @@ public class StudyService {
 
     // ── UC-T6: 개설 승인/거절 ──
     @Transactional
-    public void approveStudy(String studyId) { loadStudy(studyId).approve(); }
+    public void approveStudy(String studyId) {
+        Study study = loadStudy(studyId);
+        StudyStatus previousStatus = study.getStatus();
+        study.approve();
+        notifyIfPublished(study, previousStatus);
+    }
+
+    public void notifyIfPublished(Study study, StudyStatus previousStatus) {
+        if (!BROWSABLE.contains(previousStatus) && BROWSABLE.contains(study.getStatus())) {
+            outbox.enqueue(NotificationEvent.create(NotificationType.STUDY_OPENED,
+                    study.getId(), study.getId(), members.findIdsByStatus(MemberStatus.ACTIVE), study.getTitle()));
+        }
+    }
 
     @Transactional
     public void rejectStudy(String studyId, String reason) { loadStudy(studyId).reject(reason); }
@@ -427,12 +460,31 @@ public class StudyService {
     public void approveApplicant(String applicationId) {
         // 정원을 보지 않는다 — cap 은 상한이 아니라 희망 인원이고, 넘겨 받을지는
         // 스터디장이 판단한다 (D9).
-        loadApplication(applicationId).approve();
+        StudyApplication application = loadApplicationForUpdate(applicationId);
+        if (application.getStatus() != ApplicationStatus.APPROVED) {
+            application.approve();
+            notifyApplicant(application, NotificationType.STUDY_APPROVED);
+        }
     }
 
     @Transactional
     public void rejectApplicant(String applicationId, String reason) {
-        loadApplication(applicationId).reject(reason);
+        StudyApplication application = loadApplicationForUpdate(applicationId);
+        boolean newlyRejected = application.getStatus() != ApplicationStatus.REJECTED;
+        application.reject(reason);
+        if (newlyRejected) {
+            notifyApplicant(application, NotificationType.STUDY_REJECTED);
+        }
+    }
+
+    private void notifyApplicant(StudyApplication application, NotificationType type) {
+        outbox.enqueue(NotificationEvent.create(type, application.getId(), application.getStudyId(),
+                List.of(application.getApplicantId())));
+    }
+
+    private StudyApplication loadApplicationForUpdate(String id) {
+        return applications.findForUpdateById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "스터디 신청을 찾을 수 없습니다."));
     }
 
     // ── 파생/헬퍼 ──

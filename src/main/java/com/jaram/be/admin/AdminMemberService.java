@@ -8,6 +8,8 @@ import com.jaram.be.member.Member;
 import com.jaram.be.member.MemberApproval;
 import com.jaram.be.member.MemberRepository;
 import com.jaram.be.member.MemberStatus;
+import com.jaram.be.notification.NotificationInboxService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,11 +18,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Service
+@RequiredArgsConstructor
 public class AdminMemberService {
 
     private final MemberRepository members;
-
-    public AdminMemberService(MemberRepository members) { this.members = members; }
+    private final NotificationInboxService notifications;
 
     @Transactional(readOnly = true)
     public List<PendingMember> listPending() {
@@ -59,8 +61,12 @@ public class AdminMemberService {
 
     // 등급은 가입 시점에 이미 정해져 있다(AuthService.signup) — 승인은 승인축만 건드린다.
     @Transactional
-    public void approve(String id) {
-        load(id).setApproval(MemberApproval.APPROVED);
+    public void approve(String id, String approverId) {
+        Member applicant = members.findAllByIdForUpdate(List.of(id)).stream().findFirst()
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "회원을 찾을 수 없습니다."));
+        if (applicant.approveSignup(approverId)) {
+            notifications.signupApproved(id, approverId);
+        }
     }
 
     @Transactional

@@ -7,10 +7,30 @@ spring:
     password: ${DB_PASSWORD:jaram}
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     properties:
       hibernate.format_sql: true
     open-in-view: false
+
+  flyway:
+    baseline-on-migrate: false
+    baseline-version: 1
+    clean-disabled: true
+
+  rabbitmq:
+    connection-timeout: 5s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+
+jaram:
+  notifications:
+    enabled: false
+    push:
+      vapid-public-key: ${JARAM_NOTIFICATIONS_PUSH_VAPID_PUBLIC_KEY:}
+      vapid-private-key: ${JARAM_NOTIFICATIONS_PUSH_VAPID_PRIVATE_KEY:}
+      vapid-subject: ${JARAM_NOTIFICATIONS_PUSH_VAPID_SUBJECT:}
 
 server:
   port: 8080
