@@ -35,6 +35,9 @@ public enum Permission {
 
     SCHEDULE_MANAGE,
 
+    /** 남의 프로젝트 게시물을 지운다(운영자). 자기 글 삭제는 권한이 아니라 소유자 조건이다. */
+    PROJECT_POST_DELETE,
+
     SETTINGS_READ,
     SETTINGS_EDIT,
     SETTINGS_ROLLOVER,

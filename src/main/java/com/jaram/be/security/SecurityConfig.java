@@ -61,6 +61,10 @@ public class SecurityConfig {
                 // 푸터의 외부 링크 — 비로그인 방문자도 보는 화면이라 읽기는 열어 둔다 (수정은 /api/admin).
                 .requestMatchers(HttpMethod.GET, "/api/site/links").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/schedules").permitAll()
+                // 프로젝트 게시판 목록·상세. /* 는 한 세그먼트만 잡으므로
+                // /api/projects/{id}/applications(작성자 전용)는 열리지 않는다.
+                // /api/projects 아래에 한 세그먼트짜리 고정 GET 경로를 더하면 같이 열린다.
+                .requestMatchers(HttpMethod.GET, "/api/projects", "/api/projects/*").permitAll()
                 // 나머지는 전부 인증을 요구하고, 무엇을 할 수 있는지는 핸들러의
                 // @PreAuthorize 가 정한다. 애너테이션을 빠뜨리면 "로그인한 아무나"가
                 // 되므로 AuthorizationCoverageTest 가 누락을 잡는다.
