@@ -118,6 +118,16 @@ class ProjectPermissionTest extends PostgresTest {
                 .body("fieldErrors", hasKey("capacity"));
     }
 
+    @Test
+    void capacityOver30Is422() {
+        as(otherToken).body(Map.of("title", "제목", "content", "본문", "contestUrl", "",
+                        "capacity", 31, "deadline", ClubTime.today().plusDays(10).toString()))
+                .when().post("/api/projects")
+                .then().statusCode(422)
+                .body("code", equalTo("VALIDATION"))
+                .body("fieldErrors", hasKey("capacity"));
+    }
+
     // ── 수정 ──
 
     @Test

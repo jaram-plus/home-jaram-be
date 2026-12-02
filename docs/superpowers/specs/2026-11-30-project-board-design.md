@@ -73,7 +73,7 @@ ProjectPostRequest:          # 작성·수정 공용
   title:      string, 필수, ≤100
   content:    string, 필수, ≤5000
   contestUrl: string | null, http(s):// 로 시작, ≤500
-  capacity:   integer, 필수, 1..100   # 작성자를 뺀 모집 인원
+  capacity:   integer, 필수, 1..30    # 작성자를 뺀 모집 인원
   deadline:   string(date) "YYYY-MM-DD", 필수
 
 ProjectPostSummary:          # 목록 행

@@ -12,6 +12,6 @@ public record ProjectPostRequest(
         // 빈 문자열은 "링크 없음"으로 받아 서비스가 null 로 바꾼다 — 폼이 빈 칸을 ""로 보낸다.
         @Pattern(regexp = "^$|^https?://\\S+$", message = "http:// 또는 https:// 로 시작하는 주소여야 합니다.")
         String contestUrl,
-        @NotNull @Min(1) @Max(100) Integer capacity,
+        @NotNull @Min(1) @Max(30) Integer capacity,
         @NotBlank String deadline) {
 }
